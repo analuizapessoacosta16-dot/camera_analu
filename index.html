@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Câmera com Filtros</title>
+  <meta name="description" content="Tire fotos com filtros: P&B, vintage, suavização de pele e mais." />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --background: #1a1825;
+      --foreground: #f8f7fb;
+      --primary: #f5a962;
+      --primary-foreground: #1a1825;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 20px 12px;
+    }
+
+    header h1 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+    }
+
+    .btn-outline {
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: transparent;
+      color: var(--foreground);
+      border-radius: 9999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-outline:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .viewport {
+      position: relative;
+      margin: 0 16px;
+      flex: 1;
+      min-height: 0;
+      border-radius: 24px;
+      overflow: hidden;
+      background: #000;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    .viewport video,
+    .viewport .error {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .viewport .error {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      font-size: 14px;
+      opacity: 0.8;
+    }
+
+    .preview-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      background: rgba(0, 0, 0, 0.95);
+    }
+
+    .preview-overlay img {
+      flex: 1;
+      min-height: 0;
+      object-fit: contain;
+    }
+
+    .preview-actions {
+      display: flex;
+      gap: 12px;
+      padding: 16px;
+    }
+
+    .preview-actions button {
+      flex: 1;
+      border-radius: 9999px;
+      padding: 14px 0;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+    }
+
+    .btn-retake {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.2) !important;
+      color: white;
+    }
+
+    .btn-save {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    .filters {
+      margin-top: 16px;
+      overflow-x: auto;
+      padding: 0 16px 8px;
+    }
+
+    .filters::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-list {
+      display: flex;
+      gap: 8px;
+    }
+
+    .filter-btn {
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: transparent;
+      color: rgba(255, 255, 255, 0.85);
+      border-radius: 9999px;
+      padding: 8px 16px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-btn:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .filter-btn.active {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    .shutter {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 0 32px;
+    }
+
+    .shutter button {
+      position: relative;
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.8);
+      background: transparent;
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+
+    .shutter button:active {
+      transform: scale(0.95);
+    }
+
+    .shutter button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .shutter button::after {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border-radius: 50%;
+      background: white;
+    }
+
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Câmera</h1>
+    <button class="btn-outline" id="flipBtn" aria-label="Trocar câmera">↺ Virar</button>
+  </header>
+
+  <div class="viewport">
+    <div id="error" class="error" style="display: none;"></div>
+    <video id="video" playsinline muted autoplay></video>
+
+    <div id="preview" class="preview-overlay" style="display: none;">
+      <img id="previewImg" alt="Foto capturada" />
+      <div class="preview-actions">
+        <button class="btn-retake" id="retakeBtn">Refazer</button>
+        <button class="btn-save" id="saveBtn">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="filters">
+    <div class="filter-list" id="filterList"></div>
+  </div>
+
+  <div class="shutter">
+    <button id="shutterBtn" aria-label="Tirar foto"></button>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const filters = [
+      { id: "none", name: "Original", css: "none" },
+      { id: "bw", name: "P&B", css: "grayscale(1) contrast(1.1)" },
+      { id: "blanche", name: "Clareado", css: "brightness(1.25) saturate(0.7) contrast(0.95)" },
+      { id: "soft", name: "Suave", css: "blur(0.6px) brightness(1.08) saturate(1.05) contrast(0.95)" },
+      { id: "beauty", name: "Beleza", css: "blur(0.8px) brightness(1.12) saturate(1.1) contrast(0.92)" },
+      { id: "sepia", name: "Sépia", css: "sepia(0.85) contrast(1.05) brightness(1.05)" },
+      { id: "vintage", name: "Vintage", css: "sepia(0.4) saturate(1.3) contrast(0.9) brightness(1.05) hue-rotate(-10deg)" },
+      { id: "polaroid", name: "Polaroid", css: "sepia(0.25) saturate(1.4) contrast(1.1) brightness(1.05)" },
+      { id: "faded", name: "Desbotado", css: "saturate(0.6) contrast(0.85) brightness(1.1)" },
+      { id: "cool", name: "Frio", css: "saturate(1.2) hue-rotate(-15deg) brightness(1.05)" },
+      { id: "warm", name: "Quente", css: "saturate(1.2) hue-rotate(15deg) brightness(1.05)" },
+      { id: "drama", name: "Drama", css: "contrast(1.4) saturate(1.3) brightness(0.95)" },
+    ];
+
+    let currentFilter = filters[0];
+    let facing = "user";
+    let stream = null;
+    let shot = null;
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const errorEl = document.getElementById("error");
+    const filterList = document.getElementById("filterList");
+    const shutterBtn = document.getElementById("shutterBtn");
+    const flipBtn = document.getElementById("flipBtn");
+    const preview = document.getElementById("preview");
+    const previewImg = document.getElementById("previewImg");
+    const retakeBtn = document.getElementById("retakeBtn");
+    const saveBtn = document.getElementById("saveBtn");
+
+    function renderFilters() {
+      filterList.innerHTML = "";
+      filters.forEach((f) => {
+        const btn = document.createElement("button");
+        btn.className = "filter-btn" + (f.id === currentFilter.id ? " active" : "");
+        btn.textContent = f.name;
+        btn.addEventListener("click", () => {
+          currentFilter = f;
+          video.style.filter = f.css;
+          renderFilters();
+        });
+        filterList.appendChild(btn);
+      });
+    }
+
+    async function startCamera() {
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+      }
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("Câmera não suportada neste navegador.");
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facing },
+          audio: false,
+        });
+        video.srcObject = stream;
+        errorEl.style.display = "none";
+        video.style.display = "block";
+        shutterBtn.disabled = false;
+      } catch (e) {
+        errorEl.textContent = "Não foi possível acessar a câmera. Permita o acesso nas configurações.";
+        errorEl.style.display = "flex";
+        video.style.display = "none";
+        shutterBtn.disabled = true;
+      }
+    }
+
+    function takePhoto() {
+      if (!video.videoWidth) return;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.filter = currentFilter.css;
+      if (facing === "user") {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      shot = canvas.toDataURL("image/jpeg", 0.92);
+      previewImg.src = shot;
+      preview.style.display = "flex";
+    }
+
+    function download() {
+      if (!shot) return;
+      const a = document.createElement("a");
+      a.href = shot;
+      a.download = `foto-${Date.now()}.jpg`;
+      a.click();
+    }
+
+    flipBtn.addEventListener("click", () => {
+      facing = facing === "user" ? "environment" : "user";
+      video.style.transform = facing === "user" ? "scaleX(-1)" : "scaleX(1)";
+      startCamera();
+    });
+
+    shutterBtn.addEventListener("click", takePhoto);
+    retakeBtn.addEventListener("click", () => {
+      preview.style.display = "none";
+      shot = null;
+    });
+    saveBtn.addEventListener("click", download);
+
+    video.style.filter = currentFilter.css;
+    video.style.transform = "scaleX(-1)";
+    renderFilters();
+    startCamera();
+  </script>
+</body>
+</html>
